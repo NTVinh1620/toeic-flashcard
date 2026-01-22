@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TOEIC Flashcards - Scraper & Study</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+
+        .perspective-1000 {
+            perspective: 1000px;
+        }
+
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+            transform-style: preserve-3d;
+            cursor: pointer;
+        }
+
+        .card-inner.is-flipped {
+            transform: rotateY(180deg);
+        }
+
+        .card-front,
+        .card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            -webkit-backface-visibility: hidden;
+            backface-visibility: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            border-radius: 2rem;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.05), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            padding: 2.5rem;
+            border: 1px solid rgba(226, 232, 240, 0.8);
+        }
+
+        .card-front {
+            background: white;
+            color: #1e293b;
+        }
+
+        .card-back {
+            background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+            color: white;
+            transform: rotateY(180deg);
+        }
+
+        /* Tooltip for Scraper */
+        #scraperInfo {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 100;
+            background: white;
+            padding: 2rem;
+            border-radius: 1rem;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+            max-width: 90%;
+            width: 550px;
+        }
+
+        .pos-badge {
+            background: #eef2ff;
+            color: #4f46e5;
+            padding: 2px 12px;
+            border-radius: 99px;
+            font-size: 0.75rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            margin-bottom: 0.75rem;
+            letter-spacing: 0.05em;
+        }
+
+        pre {
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+    </style>
+</head>
+
+<body class="min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-gray-100 p-4 sticky top-0 z-50">
+        <div class="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-indigo-600 p-2 rounded-lg text-white">
+                    <i class="fas fa-bolt"></i>
+                </div>
+                <h1 class="text-xl font-bold text-gray-800">TOEIC Vocabulary</h1>
+            </div>
+
+            <div class="flex items-center gap-3 w-full md:w-auto">
+                <select id="topicSelector"
+                    class="bg-gray-50 border border-gray-200 text-gray-700 text-sm rounded-xl focus:ring-indigo-500 focus:border-indigo-500 block w-full md:w-64 p-2.5 outline-none transition-all">
+                    <!-- Topics added by JS -->
+                </select>
+                <button onclick="toggleScraperInfo()"
+                    class="p-2.5 bg-gray-100 rounded-xl text-gray-500 hover:bg-gray-200" title="Hướng dẫn lấy dữ liệu">
+                    <i class="fas fa-terminal"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main
+        class="flex-grow flex flex-col items-center justify-center p-6 bg-[radial-gradient(#e2e8f0_1px,transparent_1px)] [background-size:20px_20px]">
+
+        <!-- Progress Bar -->
+        <div class="w-full max-w-md mb-6 space-y-2">
+            <div class="flex justify-between text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                <span id="topicDisplay">CHỦ ĐỀ</span>
+                <span id="progressText">0/0</span>
+            </div>
+            <div class="h-1.5 w-full bg-gray-200 rounded-full overflow-hidden">
+                <div id="progressBar" class="h-full bg-indigo-500 transition-all duration-300" style="width: 0%"></div>
+            </div>
+        </div>
+
+        <!-- Flashcard -->
+        <div class="w-full max-w-md aspect-[3/4] md:aspect-[4/3] perspective-1000 mb-10 group">
+            <div id="flashcard" class="card-inner">
+                <!-- Front -->
+                <div class="card-front">
+                    <span id="pos" class="pos-badge">POS</span>
+                    <h2 id="word" class="text-4xl md:text-5xl font-extrabold text-indigo-950 mb-3 tracking-tight">Word
+                    </h2>
+                    <p id="phonetic" class="text-xl text-indigo-500/70 font-medium italic mb-2">/phonetic/</p>
+                    <div
+                        class="mt-12 flex items-center gap-2 text-gray-300 group-hover:text-indigo-400 transition-colors">
+                        <i class="fas fa-sync-alt animate-spin-slow"></i>
+                        <span class="text-xs font-bold uppercase tracking-widest">Chạm để lật</span>
+                    </div>
+                </div>
+                <!-- Back -->
+                <div class="card-back">
+                    <div class="w-full text-left space-y-6">
+                        <section>
+                            <label
+                                class="text-[10px] font-black uppercase tracking-[0.2em] text-indigo-200/60 block mb-2">Ý
+                                nghĩa</label>
+                            <h3 id="meaning" class="text-2xl md:text-3xl font-bold leading-tight">Meaning</h3>
+                        </section>
+                        <div class="h-px bg-white/20 w-12"></div>
+                        <section>
+                            <label
+                                class="text-[10px] font-black uppercase tracking-[0.2em] text-indigo-200/60 block mb-2">Ví
+                                dụ (Example)</label>
+                            <p id="example" class="text-lg opacity-90 leading-relaxed font-light italic">"Example
+                                sentence..."</p>
+                        </section>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Navigation Controls -->
+        <div class="flex items-center gap-4">
+            <button id="prevBtn"
+                class="w-14 h-14 rounded-2xl bg-white text-gray-400 hover:text-indigo-600 hover:shadow-xl transition-all flex items-center justify-center border border-gray-100 shadow-sm">
+                <i class="fas fa-arrow-left"></i>
+            </button>
+
+            <button id="shuffleBtn"
+                class="px-8 py-4 rounded-2xl bg-white text-gray-700 hover:text-indigo-600 font-bold shadow-sm border border-gray-100 hover:shadow-xl transition-all flex items-center gap-3">
+                <i class="fas fa-random text-indigo-500"></i> Xáo trộn
+            </button>
+
+            <button id="nextBtn"
+                class="w-14 h-14 rounded-2xl bg-indigo-600 text-white hover:bg-indigo-700 hover:shadow-indigo-200 hover:shadow-2xl transition-all flex items-center justify-center shadow-lg">
+                <i class="fas fa-arrow-right"></i>
+            </button>
+        </div>
+    </main>
+
+    <!-- Footer Tips -->
+    <footer class="p-6 text-center text-gray-400 text-sm">
+        Sử dụng phím mũi tên ← → để chuyển thẻ và phím Cách (Space) để lật thẻ.
+    </footer>
+
+    <script>
+        // Data mẫu (Dữ liệu copy từ Scraper sẽ thay thế ở đây)
+        const vocabulary = {
+            "Contract": [
+                { "word": "Từ vựng", "phonetic": "Phiên âm IPA", "pos": "Loại từ", "meaning": "Nghĩa tiếng Việt", "example": "Câu ví dụ" },
+                { "word": "Contract", "phonetic": "/ˈkɒntrækt/", "pos": "noun", "meaning": "Hợp đồng", "example": "We need to sign the contract before starting the project." },
+                { "word": "Agreement", "phonetic": "/əˈɡriːmənt/", "pos": "noun", "meaning": "Thỏa thuận", "example": "The two companies have reached an agreement." },
+                { "word": "Term", "phonetic": "/tɜːm/", "pos": "noun", "meaning": "Điều khoản", "example": "The term of the contract is for two years." },
+                { "word": "Sign", "phonetic": "/saɪn/", "pos": "verb", "meaning": "Ký", "example": "Please sign the contract to confirm your agreement." },
+                { "word": "Clause", "phonetic": "/klɔːz/", "pos": "noun", "meaning": "Điều khoản", "example": "This clause says the contract can be canceled at any time." },
+                { "word": "Condition", "phonetic": "/kənˈdɪʃən/", "pos": "noun", "meaning": "Điều kiện", "example": "There is a condition that payment must be made within 30 days." },
+                { "word": "Party", "phonetic": "/ˈpɑːti/", "pos": "noun", "meaning": "Bên (trong hợp đồng)", "example": "Both parties must agree to the terms of the contract." },
+                { "word": "Cancel", "phonetic": "/ˈkænsl/", "pos": "verb", "meaning": "Hủy bỏ", "example": "We had to cancel the contract because of a misunderstanding." },
+                { "word": "Pay", "phonetic": "/peɪ/", "pos": "verb", "meaning": "Thanh toán", "example": "The company will pay the agreed amount on time." },
+                { "word": "Renew", "phonetic": "/rɪˈnjuːəl/", "pos": "verb", "meaning": "Gia hạn", "example": "They decided to renew the contract for another year." },
+                { "word": "Offer", "phonetic": "/ˈɒfə/", "pos": "noun", "meaning": "Lời đề nghị", "example": "The company made an offer to extend the contract." },
+                { "word": "Binding", "phonetic": "/ˈbaɪndɪŋ/", "pos": "adjective", "meaning": "Ràng buộc", "example": "This agreement is binding and cannot be changed without permission." },
+                { "word": "Legal", "phonetic": "/ˈliːɡəl/", "pos": "adjective", "meaning": "Hợp pháp", "example": "The contract must be legal and follow all local laws." },
+                { "word": "Break", "phonetic": "/breɪk/", "pos": "verb", "meaning": "Vi phạm, phá vỡ hợp đồng", "example": "If you break the contract, there will be penalties." },
+                { "word": "Change", "phonetic": "/ʧeɪndʒ/", "pos": "verb", "meaning": "Thay đổi", "example": "You need to get approval before changing the terms of the contract." },
+                { "word": "Deadline", "phonetic": "/ˈdɛdlaɪn/", "pos": "noun", "meaning": "Hạn chót", "example": "The deadline for signing the contract is next week." },
+                { "word": "Terminate", "phonetic": "/ˈtɜːmɪneɪt/", "pos": "verb", "meaning": "Chấm dứt hợp đồng", "example": "You can terminate the contract if you give 30 days' notice." },
+                { "word": "Payment", "phonetic": "/ˈpeɪmənt/", "pos": "noun", "meaning": "Thanh toán", "example": "The payment will be made once the work is completed." },
+                { "word": "Dispute", "phonetic": "/dɪsˈpjuːt/", "pos": "noun", "meaning": "Tranh chấp", "example": "There was a dispute about the payment terms of the contract." },
+                { "word": "Witness", "phonetic": "/ˈwɪtnɪs/", "pos": "noun", "meaning": "Người chứng kiến", "example": "A witness must sign the contract to confirm it was signed by both parties." }
+            ],
+            "Office": [
+                { "word": "Office", "phonetic": "/ˈɒfɪs/", "pos": "noun", "meaning": "Văn phòng", "example": "I work in an office downtown." },
+                { "word": "Desk", "phonetic": "/dɛsk/", "pos": "noun", "meaning": "Bàn làm việc", "example": "My desk is next to the window." },
+                { "word": "Chair", "phonetic": "/ʧɛər/", "pos": "noun", "meaning": "Ghế", "example": "Please sit in the chair by the door." },
+                { "word": "Computer", "phonetic": "/kəmˈpjuːtə/", "pos": "noun", "meaning": "Máy tính", "example": "I need to fix the computer in the office." },
+                { "word": "Email", "phonetic": "/ˈiːmeɪl/", "pos": "noun", "meaning": "Thư điện tử", "example": "I sent the report by email yesterday." },
+                { "word": "File", "phonetic": "/faɪl/", "pos": "noun", "meaning": "Hồ sơ, tài liệu", "example": "Please put the files on my desk." },
+                { "word": "Meeting", "phonetic": "/ˈmiːtɪŋ/", "pos": "noun", "meaning": "Cuộc họp", "example": "We have a meeting at 3 p.m. today." },
+                { "word": "Document", "phonetic": "/ˈdɒkjʊmənt/", "pos": "noun", "meaning": "Tài liệu", "example": "I need to print out the document for the meeting." },
+                { "word": "Phone", "phonetic": "/fəʊn/", "pos": "noun", "meaning": "Điện thoại", "example": "The phone rang during the meeting." },
+                { "word": "Call", "phonetic": "/kɔːl/", "pos": "verb", "meaning": "Gọi", "example": "I will call the client later this afternoon." },
+                { "word": "Schedule", "phonetic": "/ˈskɛdʒuːl/", "pos": "verb", "meaning": "Lên lịch, sắp xếp", "example": "Please schedule the meeting for next Monday." },
+                { "word": "Copy", "phonetic": "/ˈkɒpi/", "pos": "noun", "meaning": "Bản sao", "example": "Can you make a copy of this report?" },
+                { "word": "Printer", "phonetic": "/ˈprɪntə/", "pos": "noun", "meaning": "Máy in", "example": "The printer is not working; please check it." },
+                { "word": "Report", "phonetic": "/rɪˈpɔːt/", "pos": "noun", "meaning": "Báo cáo", "example": "I need to finish the report by tomorrow." },
+                { "word": "Folder", "phonetic": "/ˈfəʊldə/", "pos": "noun", "meaning": "Túi đựng tài liệu", "example": "Put the folder on my desk when you're done." },
+                { "word": "Team", "phonetic": "/tiːm/", "pos": "noun", "meaning": "Đội nhóm, nhóm", "example": "Our team will work on the project next week." },
+                { "word": "Appointment", "phonetic": "/əˈpɔɪntmənt/", "pos": "noun", "meaning": "Cuộc hẹn", "example": "I have an appointment with the manager at 2 p.m." },
+                { "word": "Assistant", "phonetic": "/əˈsɪstənt/", "pos": "noun", "meaning": "Trợ lý", "example": "She is the assistant to the director of the company." },
+                { "word": "Task", "phonetic": "/tɑːsk/", "pos": "noun", "meaning": "Nhiệm vụ", "example": "I have a task to complete by the end of the day." },
+                { "word": "Meeting", "phonetic": "/ˈmiːtɪŋ/", "pos": "noun", "meaning": "Cuộc họp", "example": "The meeting will start in 15 minutes." }
+            ],
+            "Marketing": [
+                { "word": "Market", "phonetic": "/ˈmɑːrkɪt/", "pos": "noun", "meaning": "Thị trường", "example": "The company is expanding its market overseas." },
+                { "word": "Product", "phonetic": "/ˈprɒdʌkt/", "pos": "noun", "meaning": "Sản phẩm", "example": "This product is very popular among young people." },
+                { "word": "Sell", "phonetic": "/sɛl/", "pos": "verb", "meaning": "Bán", "example": "The company sells products online and in stores." },
+                { "word": "Advertise", "phonetic": "/ˈædvətaɪz/", "pos": "verb", "meaning": "Quảng cáo", "example": "We will advertise our new product next month." },
+                { "word": "Customer", "phonetic": "/ˈkʌstəmər/", "pos": "noun", "meaning": "Khách hàng", "example": "We need to understand our customers' needs better." },
+                { "word": "Brand", "phonetic": "/brænd/", "pos": "noun", "meaning": "Thương hiệu", "example": "The brand has been in the market for 10 years." },
+                { "word": "Strategy", "phonetic": "/ˈstrætədʒi/", "pos": "noun", "meaning": "Chiến lược", "example": "The marketing strategy focuses on social media." },
+                { "word": "Campaign", "phonetic": "/kæmˈpeɪn/", "pos": "noun", "meaning": "Chiến dịch", "example": "The new marketing campaign was successful." },
+                { "word": "Price", "phonetic": "/praɪs/", "pos": "noun", "meaning": "Giá", "example": "We need to check the price before making a decision." },
+                { "word": "Target", "phonetic": "/ˈtɑːɡɪt/", "pos": "noun", "meaning": "Mục tiêu", "example": "Our target is to reach 1,000 new customers by the end of the year." },
+                { "word": "Promotion", "phonetic": "/prəˈməʊʃən/", "pos": "noun", "meaning": "Khuyến mãi", "example": "The company is running a promotion this weekend." },
+                { "word": "Reach", "phonetic": "/riːʧ/", "pos": "verb", "meaning": "Tiếp cận", "example": "The ad reached a wide audience online." },
+                { "word": "Sales", "phonetic": "/seɪlz/", "pos": "noun", "meaning": "Doanh thu", "example": "The sales of the product increased last month." },
+                { "word": "Launch", "phonetic": "/lɔːntʃ/", "pos": "verb", "meaning": "Ra mắt", "example": "The company will launch the new phone next week." },
+                { "word": "Discount", "phonetic": "/ˈdɪskaʊnt/", "pos": "noun", "meaning": "Giảm giá", "example": "Customers can get a 20% discount on all products." },
+                { "word": "Research", "phonetic": "/rɪˈsɜːrtʃ/", "pos": "noun", "meaning": "Nghiên cứu", "example": "We are conducting research to understand consumer behavior." },
+                { "word": "Competitor", "phonetic": "/kəmˈpɛtɪtə/", "pos": "noun", "meaning": "Đối thủ cạnh tranh", "example": "The new competitor offers lower prices than us." },
+                { "word": "Audience", "phonetic": "/ˈɔːdiəns/", "pos": "noun", "meaning": "Khán giả, đối tượng khách hàng", "example": "The audience for this advertisement is young adults." },
+                { "word": "Media", "phonetic": "/ˈmiːdiə/", "pos": "noun", "meaning": "Phương tiện truyền thông", "example": "The media plays an important role in advertising." },
+                { "word": "Influence", "phonetic": "/ˈɪnfluəns/", "pos": "noun", "meaning": "Ảnh hưởng", "example": "Social media has a big influence on modern marketing." }
+            ],
+            "Computer": [
+                { "word": "Computer", "phonetic": "/kəmˈpjuːtə/", "pos": "noun", "meaning": "Máy tính", "example": "I use my computer to work every day." },
+                { "word": "Screen", "phonetic": "/skriːn/", "pos": "noun", "meaning": "Màn hình", "example": "The screen is too bright; I need to adjust it." },
+                { "word": "Keyboard", "phonetic": "/ˈkiːbɔːd/", "pos": "noun", "meaning": "Bàn phím", "example": "The keyboard is not working properly." },
+                { "word": "Mouse", "phonetic": "/maʊs/", "pos": "noun", "meaning": "Chuột", "example": "I need a new mouse for my computer." },
+                { "word": "Software", "phonetic": "/ˈsɒftwɛə/", "pos": "noun", "meaning": "Phần mềm", "example": "The software is updating automatically." },
+                { "word": "Hardware", "phonetic": "/ˈhɑːdweə/", "pos": "noun", "meaning": "Phần cứng", "example": "The computer's hardware needs to be upgraded." },
+                { "word": "File", "phonetic": "/faɪl/", "pos": "noun", "meaning": "Tệp", "example": "I cannot find the file on my computer." },
+                { "word": "Program", "phonetic": "/ˈprəʊɡræm/", "pos": "noun", "meaning": "Chương trình", "example": "This program helps you manage your documents easily." },
+                { "word": "Network", "phonetic": "/ˈnɛtwɜːk/", "pos": "noun", "meaning": "Mạng", "example": "The network is down, so I can't access the internet." },
+                { "word": "Website", "phonetic": "/ˈwɛbsaɪt/", "pos": "noun", "meaning": "Trang web", "example": "I visited the company's website for more information." },
+                { "word": "Download", "phonetic": "/ˈdaʊnˌləʊd/", "pos": "verb", "meaning": "Tải xuống", "example": "Please download the file from the website." },
+                { "word": "Upload", "phonetic": "/ˈʌpˌləʊd/", "pos": "verb", "meaning": "Tải lên", "example": "I need to upload the document to the server." },
+                { "word": "Browser", "phonetic": "/ˈbraʊzə/", "pos": "noun", "meaning": "Trình duyệt", "example": "I use Google Chrome as my browser." },
+                { "word": "Application", "phonetic": "/ˌæplɪˈkeɪʃən/", "pos": "noun", "meaning": "Ứng dụng", "example": "This application helps me track my tasks." },
+                { "word": "Virus", "phonetic": "/ˈvaɪrəs/", "pos": "noun", "meaning": "Vi-rút", "example": "My computer got infected with a virus, so I need to fix it." },
+                { "word": "Search", "phonetic": "/sɜːʧ/", "pos": "verb", "meaning": "Tìm kiếm", "example": "I will search for the information on the internet." },
+                { "word": "Update", "phonetic": "/ˈʌpˌdeɪt/", "pos": "verb", "meaning": "Cập nhật", "example": "Don't forget to update your computer regularly." },
+                { "word": "System", "phonetic": "/ˈsɪstəm/", "pos": "noun", "meaning": "Hệ thống", "example": "The computer system is running smoothly now." },
+                { "word": "Security", "phonetic": "/sɪˈkjʊərɪti/", "pos": "noun", "meaning": "Bảo mật", "example": "You need to update your security settings to protect your data." },
+                { "word": "Password", "phonetic": "/ˈpɑːswɜːd/", "pos": "noun", "meaning": "Mật khẩu", "example": "Please enter your password to log into the system." }
+            ],
+            "Warranties": [
+                { "word": "Warranty", "phonetic": "/ˈwɔːrənti/", "pos": "noun", "meaning": "Bảo hành", "example": "The product comes with a one-year warranty." },
+                { "word": "Guarantee", "phonetic": "/ˌɡærənˈtiː/", "pos": "noun", "meaning": "Cam kết, bảo hành", "example": "The store offers a 30-day money-back guarantee." },
+                { "word": "Coverage", "phonetic": "/ˈkʌvərɪdʒ/", "pos": "noun", "meaning": "Phạm vi bảo hành", "example": "The warranty coverage includes repair for any manufacturing defects." },
+                { "word": "Repair", "phonetic": "/rɪˈpeə(r)/", "pos": "verb", "meaning": "Sửa chữa", "example": "If the phone breaks, we will repair it under the warranty." },
+                { "word": "Replace", "phonetic": "/rɪˈpleɪs/", "pos": "verb", "meaning": "Thay thế", "example": "If the product is faulty, the store will replace it with a new one." },
+                { "word": "Defect", "phonetic": "/ˈdiːfɛkt/", "pos": "noun", "meaning": "Lỗi, khuyết điểm", "example": "The item was returned due to a defect in the screen." },
+                { "word": "Claim", "phonetic": "/kleɪm/", "pos": "noun", "meaning": "Đơn yêu cầu, khiếu nại", "example": "You can submit a claim for a free repair under the warranty." },
+                { "word": "Period", "phonetic": "/ˈpɪərɪəd/", "pos": "noun", "meaning": "Thời gian", "example": "The warranty period for the laptop is two years." },
+                { "word": "Terms", "phonetic": "/tɜːmz/", "pos": "noun", "meaning": "Điều khoản", "example": "Please read the terms and conditions of the warranty carefully." },
+                { "word": "Policy", "phonetic": "/ˈpɒlɪsi/", "pos": "noun", "meaning": "Chính sách", "example": "The store’s warranty policy allows returns within 30 days of purchase." },
+                { "word": "Faulty", "phonetic": "/ˈfɔːlti/", "pos": "adjective", "meaning": "Lỗi, hỏng", "example": "The product was faulty, so I asked for a replacement." },
+                { "word": "Extend", "phonetic": "/ɪksˈtɛnd/", "pos": "verb", "meaning": "Kéo dài", "example": "You can extend the warranty for an additional year by paying a small fee." },
+                { "word": "Coverage", "phonetic": "/ˈkʌvərɪdʒ/", "pos": "noun", "meaning": "Sự bảo vệ, phạm vi bảo hành", "example": "The warranty coverage includes free repairs for defects." },
+                { "word": "Refund", "phonetic": "/ˈriːfʌnd/", "pos": "noun", "meaning": "Hoàn tiền", "example": "If the product cannot be repaired, you may receive a full refund." },
+                { "word": "Valid", "phonetic": "/ˈvælɪd/", "pos": "adjective", "meaning": "Hợp lệ, có giá trị", "example": "The warranty is only valid if you have the original receipt." },
+                { "word": "Condition", "phonetic": "/kənˈdɪʃən/", "pos": "noun", "meaning": "Tình trạng", "example": "The product must be in new condition to be eligible for a warranty claim." },
+                { "word": "Exclusion", "phonetic": "/ɪkˈskluːʒən/", "pos": "noun", "meaning": "Điều khoản loại trừ", "example": "Some damages are not covered by the warranty, such as accidental drops." },
+                { "word": "Maintenance", "phonetic": "/ˈmeɪntənəns/", "pos": "noun", "meaning": "Bảo dưỡng", "example": "Regular maintenance can help extend the life of your product." },
+                { "word": "Transfer", "phonetic": "/ˈtrænsfə(r)/", "pos": "verb", "meaning": "Chuyển nhượng", "example": "The warranty is transferable to a new owner if the product is sold." },
+                { "word": "Service", "phonetic": "/ˈsɜːvɪs/", "pos": "noun", "meaning": "Dịch vụ", "example": "You can contact customer service to schedule a repair under the warranty." }
+            ],
+            "Correspondence": [
+                { "word": "Letter", "phonetic": "/ˈlɛtə/", "pos": "noun", "meaning": "Thư", "example": "I received a letter from my friend yesterday." },
+                { "word": "Email", "phonetic": "/ˈiːmeɪl/", "pos": "noun", "meaning": "Thư điện tử", "example": "Please send me the email with the details." },
+                { "word": "Address", "phonetic": "/əˈdrɛs/", "pos": "noun", "meaning": "Địa chỉ", "example": "Make sure to write the correct address on the envelope." },
+                { "word": "Reply", "phonetic": "/rɪˈplaɪ/", "pos": "verb", "meaning": "Trả lời", "example": "I will reply to the email after lunch." },
+                { "word": "Message", "phonetic": "/ˈmɛsɪdʒ/", "pos": "noun", "meaning": "Tin nhắn, thông điệp", "example": "I left a message on your phone yesterday." },
+                { "word": "Correspond", "phonetic": "/ˌkɒrɪˈspɒnd/", "pos": "verb", "meaning": "Thư tín, liên lạc", "example": "We have been corresponding by email for the past week." },
+                { "word": "Post", "phonetic": "/pəʊst/", "pos": "noun", "meaning": "Thư gửi qua bưu điện", "example": "I will send the letter by post tomorrow." },
+                { "word": "Sender", "phonetic": "/ˈsɛndə/", "pos": "noun", "meaning": "Người gửi", "example": "The sender's name is at the top of the letter." },
+                { "word": "Recipient", "phonetic": "/rɪˈsɪpɪənt/", "pos": "noun", "meaning": "Người nhận", "example": "The recipient will receive the package in two days." },
+                { "word": "Subject", "phonetic": "/ˈsʌbdʒɪkt/", "pos": "noun", "meaning": "Chủ đề", "example": "The subject of the email is the upcoming meeting." },
+                { "word": "Attach", "phonetic": "/əˈtætʃ/", "pos": "verb", "meaning": "Đính kèm", "example": "Please attach the file before sending the email." },
+                { "word": "Formal", "phonetic": "/ˈfɔːməl/", "pos": "adjective", "meaning": "Chính thức", "example": "This letter requires a formal tone." },
+                { "word": "Informal", "phonetic": "/ɪnˈfɔːməl/", "pos": "adjective", "meaning": "Thân mật, không chính thức", "example": "The email was written in an informal style." },
+                { "word": "Copy", "phonetic": "/ˈkɒpi/", "pos": "noun", "meaning": "Bản sao", "example": "I need to make a copy of this letter for my records." },
+                { "word": "Send", "phonetic": "/sɛnd/", "pos": "verb", "meaning": "Gửi", "example": "I will send the email as soon as I finish the report." },
+                { "word": "Delivery", "phonetic": "/dɪˈlɪvəri/", "pos": "noun", "meaning": "Sự giao hàng", "example": "The delivery of the package was delayed." },
+                { "word": "Postman", "phonetic": "/ˈpəʊstmən/", "pos": "noun", "meaning": "Người đưa thư", "example": "The postman delivered the letter this morning." },
+                { "word": "Envelope", "phonetic": "/ˈɛnvəˌləʊp/", "pos": "noun", "meaning": "Bao thư", "example": "Please put the letter in an envelope before mailing it." },
+                { "word": "Signature", "phonetic": "/ˈsɪɡnətʃər/", "pos": "noun", "meaning": "Chữ ký", "example": "Don't forget to add your signature at the bottom of the letter." },
+                { "word": "Forward", "phonetic": "/ˈfɔːwəd/", "pos": "verb", "meaning": "Chuyển tiếp", "example": "I will forward your message to the right department." }
+            ],
+            "Salaries & Benefits": [
+                { "word": "Salary", "phonetic": "/ˈsæləri/", "pos": "noun", "meaning": "Lương", "example": "He receives a monthly salary of $3,000." },
+                { "word": "Wage", "phonetic": "/weɪdʒ/", "pos": "noun", "meaning": "Tiền công", "example": "The workers are paid weekly wages." },
+                { "word": "Bonus", "phonetic": "/ˈbəʊnəs/", "pos": "noun", "meaning": "Thưởng", "example": "Employees get a bonus at the end of the year." },
+                { "word": "Commission", "phonetic": "/kəˈmɪʃən/", "pos": "noun", "meaning": "Hoa hồng", "example": "Salespeople earn a commission for each product they sell." },
+                { "word": "Raise", "phonetic": "/reɪz/", "pos": "noun", "meaning": "Tăng lương", "example": "She received a raise after one year of hard work." },
+                { "word": "Overtime", "phonetic": "/ˈəʊvətɪm/", "pos": "noun", "meaning": "Làm thêm giờ", "example": "Employees are paid extra for overtime work." },
+                { "word": "Pension", "phonetic": "/ˈpɛnʃən/", "pos": "noun", "meaning": "Lương hưu", "example": "The company provides a pension plan for its employees." },
+                { "word": "Health", "phonetic": "/hɛlθ/", "pos": "noun", "meaning": "Sức khỏe", "example": "Health insurance is a part of the benefits package." },
+                { "word": "Insurance", "phonetic": "/ɪnˈʃʊərəns/", "pos": "noun", "meaning": "Bảo hiểm", "example": "All full-time employees are entitled to health insurance." },
+                { "word": "Allowance", "phonetic": "/əˈlaʊəns/", "pos": "noun", "meaning": "Tiền trợ cấp", "example": "The company provides a transportation allowance." },
+                { "word": "Benefit", "phonetic": "/ˈbɛnɪfɪt/", "pos": "noun", "meaning": "Phúc lợi", "example": "The job offers great benefits, including paid vacation and sick days." },
+                { "word": "Compensation", "phonetic": "/ˌkɒmpənˈseɪʃən/", "pos": "noun", "meaning": "Tiền bồi thường", "example": "The compensation package includes salary and benefits." },
+                { "word": "Contract", "phonetic": "/ˈkɒntrækt/", "pos": "noun", "meaning": "Hợp đồng", "example": "They signed a contract for a one-year employment term." },
+                { "word": "Salary scale", "phonetic": "/ˈsæləri skeɪl/", "pos": "noun", "meaning": "Thang lương", "example": "The company has a salary scale for different job positions." },
+                { "word": "Deduction", "phonetic": "/dɪˈdʌkʃən/", "pos": "noun", "meaning": "Khấu trừ", "example": "Taxes are deducted from your salary every month." },
+                { "word": "Tax", "phonetic": "/tæks/", "pos": "noun", "meaning": "Thuế", "example": "You will receive a tax deduction for your medical expenses." },
+                { "word": "Paid leave", "phonetic": "/peɪd liːv/", "pos": "noun", "meaning": "Nghỉ phép có lương", "example": "Employees are entitled to 14 days of paid leave per year." },
+                { "word": "Vacation", "phonetic": "/vəˈkeɪʃən/", "pos": "noun", "meaning": "Nghỉ phép", "example": "He took a week off for vacation." },
+                { "word": "Employee", "phonetic": "/ɪmˈplɔɪiː/", "pos": "noun", "meaning": "Nhân viên", "example": "The company is hiring new employees for the sales department." }
+            ],
+            "Conference": [
+                { "word": "Conference", "phonetic": "/ˈkɒnfərəns/", "pos": "noun", "meaning": "Hội nghị", "example": "The conference will be held next week in New York." },
+                { "word": "Meeting", "phonetic": "/ˈmiːtɪŋ/", "pos": "noun", "meaning": "Cuộc họp", "example": "We have a meeting with the manager at 10 AM tomorrow." },
+                { "word": "Speaker", "phonetic": "/ˈspiːkər/", "pos": "noun", "meaning": "Diễn giả, người phát biểu", "example": "The speaker gave a great presentation about marketing strategies." },
+                { "word": "Agenda", "phonetic": "/əˈdʒɛndə/", "pos": "noun", "meaning": "Chương trình nghị sự", "example": "The agenda for the meeting includes a discussion on the new project." },
+                { "word": "Presentation", "phonetic": "/ˌprɛzənˈteɪʃən/", "pos": "noun", "meaning": "Bài thuyết trình", "example": "He prepared a detailed presentation on the company's financial results." },
+                { "word": "Audience", "phonetic": "/ˈɔːdiəns/", "pos": "noun", "meaning": "Khán giả, người tham dự", "example": "The audience seemed very interested in the topic of the speech." },
+                { "word": "Topic", "phonetic": "/ˈtɒpɪk/", "pos": "noun", "meaning": "Chủ đề", "example": "The main topic of today's conference is the future of technology." },
+                { "word": "Panel", "phonetic": "/ˈpænəl/", "pos": "noun", "meaning": "Ban hội thảo", "example": "The panel discussion covered various issues about climate change." },
+                { "word": "Discussion", "phonetic": "/dɪsˈkʌʃən/", "pos": "noun", "meaning": "Cuộc thảo luận", "example": "There was a long discussion about the new product launch." },
+                { "word": "Workshop", "phonetic": "/ˈwɜːrkʃɒp/", "pos": "noun", "meaning": "Hội thảo, lớp học", "example": "The workshop on digital marketing was very informative." },
+                { "word": "Attendee", "phonetic": "/əˈtɛndiː/", "pos": "noun", "meaning": "Người tham dự", "example": "The conference had over 200 attendees from various countries." },
+                { "word": "Organize", "phonetic": "/ˈɔːɡənaɪz/", "pos": "verb", "meaning": "Tổ chức", "example": "The company will organize a conference on sustainability next month." },
+                { "word": "Register", "phonetic": "/ˈrɛdʒɪstər/", "pos": "verb", "meaning": "Đăng ký", "example": "You need to register for the event before the deadline." },
+                { "word": "Venue", "phonetic": "/ˈvɛnjuː/", "pos": "noun", "meaning": "Địa điểm tổ chức", "example": "The venue for the conference is the downtown convention center." },
+                { "word": "Break", "phonetic": "/breɪk/", "pos": "noun", "meaning": "Giải lao", "example": "There will be a short break after the first session of the conference." },
+                { "word": "Networking", "phonetic": "/ˈnɛtwɜːrkɪŋ/", "pos": "noun", "meaning": "Kết nối, giao lưu", "example": "Networking is an important part of any conference for meeting new people." },
+                { "word": "Seminar", "phonetic": "/ˈsɛmɪnɑːr/", "pos": "noun", "meaning": "Hội thảo, lớp học", "example": "The seminar on leadership skills will start at 2 PM." },
+                { "word": "Moderator", "phonetic": "/ˈmɒdəreɪtə(r)/", "pos": "noun", "meaning": "Người điều hành", "example": "The moderator introduced the speakers at the beginning of the conference." },
+                { "word": "Schedule", "phonetic": "/ˈskɛdjuːl/", "pos": "noun", "meaning": "Lịch trình", "example": "Please check the conference schedule for session times." },
+                { "word": "Register", "phonetic": "/ˈrɛdʒɪstər/", "pos": "verb", "meaning": "Đăng ký", "example": "You must register in advance to attend the conference." }
+            ],
+            "Invoice": [
+                { "word": "Invoice", "phonetic": "/ˈɪnvɔɪs/", "pos": "noun", "meaning": "Hóa đơn", "example": "I received the invoice for the products I ordered last week." },
+                { "word": "Bill", "phonetic": "/bɪl/", "pos": "noun", "meaning": "Hóa đơn thanh toán", "example": "The bill for the lunch came to $30." },
+                { "word": "Payment", "phonetic": "/ˈpeɪmənt/", "pos": "noun", "meaning": "Thanh toán", "example": "The payment is due by the end of the month." },
+                { "word": "Amount", "phonetic": "/əˈmaʊnt/", "pos": "noun", "meaning": "Số tiền", "example": "The total amount on the invoice is $500." },
+                { "word": "Due", "phonetic": "/duː/", "pos": "adjective", "meaning": "Đến hạn", "example": "The payment is due in 15 days." },
+                { "word": "Charge", "phonetic": "/tʃɑːdʒ/", "pos": "noun", "meaning": "Phí, khoản chi phí", "example": "There is an additional charge for delivery." },
+                { "word": "Receipt", "phonetic": "/rɪˈsiːt/", "pos": "noun", "meaning": "Hóa đơn biên nhận", "example": "Keep the receipt for any return or exchange." },
+                { "word": "Credit", "phonetic": "/ˈkrɛdɪt/", "pos": "noun", "meaning": "Tín dụng, khoản tín dụng", "example": "The company offered a credit for my next purchase." },
+                { "word": "Balance", "phonetic": "/ˈbæləns/", "pos": "noun", "meaning": "Số dư", "example": "Please pay the remaining balance before the due date." },
+                { "word": "Refund", "phonetic": "/ˈriːfʌnd/", "pos": "noun", "meaning": "Sự hoàn lại tiền", "example": "If you're not satisfied, you can request a refund within 30 days." },
+                { "word": "Due date", "phonetic": "/duː deɪt/", "pos": "noun", "meaning": "Ngày đáo hạn", "example": "The due date for the payment is September 15th." },
+                { "word": "Late fee", "phonetic": "/leɪt fiː/", "pos": "noun", "meaning": "Phí trễ", "example": "A late fee of $10 will be charged if the payment is not received on time." },
+                { "word": "Discount", "phonetic": "/ˈdɪskaʊnt/", "pos": "noun", "meaning": "Giảm giá", "example": "The invoice includes a 10% discount for early payment." },
+                { "word": "Terms", "phonetic": "/tɜːmz/", "pos": "noun", "meaning": "Điều khoản", "example": "Please read the payment terms carefully before signing the contract." },
+                { "word": "Total", "phonetic": "/ˈtoʊtəl/", "pos": "noun", "meaning": "Tổng cộng", "example": "The total amount of the invoice is $250." },
+                { "word": "Payable", "phonetic": "/ˈpeɪəbl/", "pos": "adjective", "meaning": "Có thể thanh toán", "example": "The invoice amount is payable in full by the end of the month." },
+                { "word": "Account", "phonetic": "/əˈkaʊnt/", "pos": "noun", "meaning": "Tài khoản", "example": "You can pay using your account or credit card." },
+                { "word": "Payment method", "phonetic": "/ˈpeɪmənt ˈmɛθəd/", "pos": "noun", "meaning": "Phương thức thanh toán", "example": "The invoice shows the available payment methods such as bank transfer and credit card." },
+                { "word": "Due balance", "phonetic": "/duː ˈbæləns/", "pos": "noun", "meaning": "Số dư phải thanh toán", "example": "The due balance on your account is $100." },
+                { "word": "Verify", "phonetic": "/ˈvɛrɪfaɪ/", "pos": "verb", "meaning": "Xác nhận", "example": "Please verify the details of the invoice before making the payment." }
+            ],
+            "Inventory": [
+                { "word": "Stock", "phonetic": "/stɒk/", "pos": "noun", "meaning": "Hàng hóa, hàng tồn kho", "example": "The shop has a lot of stock in the warehouse." },
+                { "word": "Goods", "phonetic": "/ɡʊdz/", "pos": "noun", "meaning": "Hàng hóa", "example": "The goods are ready to be shipped to the store." },
+                { "word": "Product", "phonetic": "/ˈprɒdʌkt/", "pos": "noun", "meaning": "Sản phẩm", "example": "This product is popular with our customers." },
+                { "word": "Order", "phonetic": "/ˈɔːdə(r)/", "pos": "noun", "meaning": "Đơn hàng", "example": "I placed an order for new computers." },
+                { "word": "Delivery", "phonetic": "/dɪˈlɪvəri/", "pos": "noun", "meaning": "Giao hàng", "example": "The delivery will arrive on Friday." },
+                { "word": "Warehouse", "phonetic": "/ˈwɛəhaʊs/", "pos": "noun", "meaning": "Kho hàng", "example": "The warehouse is located near the train station." },
+                { "word": "Item", "phonetic": "/ˈaɪtəm/", "pos": "noun", "meaning": "Mặt hàng, món hàng", "example": "Each item is checked before being sent to the customer." },
+                { "word": "Restock", "phonetic": "/ˌriːˈstɒk/", "pos": "verb", "meaning": "Cung cấp lại hàng hóa", "example": "We need to restock the shelves with new products." },
+                { "word": "Sell", "phonetic": "/sɛl/", "pos": "verb", "meaning": "Bán", "example": "The store sells many different types of clothes." },
+                { "word": "Buy", "phonetic": "/baɪ/", "pos": "verb", "meaning": "Mua", "example": "I need to buy some new office supplies." },
+                { "word": "Price", "phonetic": "/praɪs/", "pos": "noun", "meaning": "Giá", "example": "The price of the phone is $200." },
+                { "word": "Discount", "phonetic": "/ˈdɪskaʊnt/", "pos": "noun", "meaning": "Giảm giá", "example": "The store is offering a 20% discount on all shoes." },
+                { "word": "Stockroom", "phonetic": "/ˈstɒkrʊm/", "pos": "noun", "meaning": "Phòng kho", "example": "The stockroom is full of boxes waiting to be unpacked." },
+                { "word": "Return", "phonetic": "/rɪˈtɜːn/", "pos": "verb", "meaning": "Trả lại", "example": "You can return the product if it is damaged." },
+                { "word": "Receipt", "phonetic": "/rɪˈsiːt/", "pos": "noun", "meaning": "Hóa đơn, biên lai", "example": "Please keep your receipt for a possible refund." },
+                { "word": "Exchange", "phonetic": "/ɪksˈtʃeɪndʒ/", "pos": "verb", "meaning": "Đổi lại", "example": "I want to exchange this shirt for a bigger size." },
+                { "word": "Label", "phonetic": "/ˈleɪbəl/", "pos": "noun", "meaning": "Nhãn, mác", "example": "Every product has a label with its price and details." },
+                { "word": "Package", "phonetic": "/ˈpækɪdʒ/", "pos": "noun", "meaning": "Gói, kiện hàng", "example": "The package was delivered to my house this morning." },
+                { "word": "Inventory", "phonetic": "/ˈɪnvənˌtɔːri/", "pos": "noun", "meaning": "Hàng hóa, kiểm kê kho hàng", "example": "The store is doing an inventory check at the moment." },
+                { "word": "Supply", "phonetic": "/səˈplaɪ/", "pos": "noun", "meaning": "Cung cấp, nguồn cung", "example": "The company has enough supply of paper for the next few months." }
+            ],
+            "Job Advertising": [
+                { "word": "Advertisement", "phonetic": "/ˌædvəˈtɪzmənt/", "pos": "noun", "meaning": "Quảng cáo việc làm", "example": "The advertisement for the new job was posted on the company's website." },
+                { "word": "Recruit", "phonetic": "/rɪˈkruːt/", "pos": "verb", "meaning": "Tuyển dụng", "example": "The company is recruiting new employees for its marketing department." },
+                { "word": "Vacancy", "phonetic": "/ˈveɪkənsi/", "pos": "noun", "meaning": "Vị trí tuyển dụng", "example": "There is a vacancy for a software engineer in our team." },
+                { "word": "Applicant", "phonetic": "/ˈæplɪkənt/", "pos": "noun", "meaning": "Người ứng tuyển", "example": "The applicants must submit their resumes by the end of the month." },
+                { "word": "Position", "phonetic": "/pəˈzɪʃən/", "pos": "noun", "meaning": "Vị trí", "example": "We have a senior position available for an experienced accountant." },
+                { "word": "Job opening", "phonetic": "/dʒɒb ˈəʊpənɪŋ/", "pos": "noun", "meaning": "Cơ hội việc làm", "example": "The company announced a job opening for a customer service manager." },
+                { "word": "Hiring", "phonetic": "/ˈhaɪərɪŋ/", "pos": "noun", "meaning": "Tuyển dụng", "example": "The hiring process will begin next week." },
+                { "word": "Job listing", "phonetic": "/dʒɒb ˈlɪstɪŋ/", "pos": "noun", "meaning": "Danh sách việc làm", "example": "The job listing includes details on qualifications and responsibilities." },
+                { "word": "Employee", "phonetic": "/ɪmˈplɔɪiː/", "pos": "noun", "meaning": "Nhân viên", "example": "The company is looking for motivated employees to join its team." },
+                { "word": "Employer", "phonetic": "/ɪmˈplɔɪə(r)/", "pos": "noun", "meaning": "Nhà tuyển dụng", "example": "The employer conducts interviews for all job positions." },
+                { "word": "Reference", "phonetic": "/ˈrɛfərəns/", "pos": "noun", "meaning": "Thư giới thiệu", "example": "You will need to provide two references from your previous employers." },
+                { "word": "Interview", "phonetic": "/ˈɪntəvjuː/", "pos": "noun", "meaning": "Cuộc phỏng vấn", "example": "The interview for the marketing position will be held tomorrow." },
+                { "word": "Salary", "phonetic": "/ˈsæləri/", "pos": "noun", "meaning": "Lương", "example": "The salary for the new position is competitive with industry standards." },
+                { "word": "Experience", "phonetic": "/ɪkˈspɪərɪəns/", "pos": "noun", "meaning": "Kinh nghiệm", "example": "The job requires at least three years of experience in customer service." },
+                { "word": "Contract", "phonetic": "/ˈkɒntrækt/", "pos": "noun", "meaning": "Hợp đồng", "example": "He signed a two-year contract with the company." },
+                { "word": "Full-time", "phonetic": "/fʊl taɪm/", "pos": "adjective", "meaning": "Toàn thời gian", "example": "We are looking for a full-time project manager to lead the team." },
+                { "word": "Part-time", "phonetic": "/ˈpɑːt taɪm/", "pos": "adjective", "meaning": "Bán thời gian", "example": "The job offers part-time hours in the evenings and weekends." },
+                { "word": "Qualification", "phonetic": "/ˌkwɒlɪfɪˈkeɪʃən/", "pos": "noun", "meaning": "Trình độ chuyên môn", "example": "The qualification required for this job is a degree in business administration." },
+                { "word": "Resume", "phonetic": "/rɪˈzuːmeɪ/", "pos": "noun", "meaning": "Sơ yếu lý lịch", "example": "Please attach your resume and cover letter when applying for the job." }
+            ],
+            "Applying & Interviewing": [
+                { "word": "Application", "phonetic": "/ˌæplɪˈkeɪʃən/", "pos": "noun", "meaning": "Đơn xin việc", "example": "I submitted my job application last week." },
+                { "word": "Resume", "phonetic": "/rɪˈzuːmeɪ/", "pos": "noun", "meaning": "Sơ yếu lý lịch", "example": "Make sure your resume highlights your skills and experience." },
+                { "word": "Interview", "phonetic": "/ˈɪntəvjuː/", "pos": "noun", "meaning": "Cuộc phỏng vấn", "example": "I have an interview scheduled for tomorrow afternoon." },
+                { "word": "Employer", "phonetic": "/ɪmˈplɔɪə(r)/", "pos": "noun", "meaning": "Nhà tuyển dụng", "example": "The employer asked me about my previous work experience." },
+                { "word": "Candidate", "phonetic": "/ˈkændɪdeɪt/", "pos": "noun", "meaning": "Ứng viên", "example": "She is a strong candidate for the marketing position." },
+                { "word": "Job opening", "phonetic": "/dʒɒb ˈəʊpənɪŋ/", "pos": "noun", "meaning": "Cơ hội việc làm", "example": "There is a job opening in the IT department." },
+                { "word": "Job offer", "phonetic": "/dʒɒb ˈɒfə(r)/", "pos": "noun", "meaning": "Lời mời làm việc", "example": "He received a job offer from a company in another city." },
+                { "word": "Qualification", "phonetic": "/ˌkwɒlɪfɪˈkeɪʃən/", "pos": "noun", "meaning": "Trình độ chuyên môn", "example": "The job requires a qualification in computer science." },
+                { "word": "Reference", "phonetic": "/ˈrɛfərəns/", "pos": "noun", "meaning": "Thư giới thiệu", "example": "My previous manager provided a reference for my application." },
+                { "word": "Skill", "phonetic": "/skɪl/", "pos": "noun", "meaning": "Kỹ năng", "example": "Communication skills are important in most jobs." },
+                { "word": "Experience", "phonetic": "/ɪkˈspɪərɪəns/", "pos": "noun", "meaning": "Kinh nghiệm", "example": "I have five years of experience working in sales." },
+                { "word": "Salary", "phonetic": "/ˈsæləri/", "pos": "noun", "meaning": "Lương", "example": "The company offers a competitive salary and benefits package." },
+                { "word": "Benefits", "phonetic": "/ˈbɛnɪfɪts/", "pos": "noun", "meaning": "Phúc lợi", "example": "The job comes with health insurance and other benefits." },
+                { "word": "Vacancy", "phonetic": "/ˈveɪkənsi/", "pos": "noun", "meaning": "Vị trí tuyển dụng", "example": "The vacancy for the assistant manager position was advertised last week." },
+                { "word": "Hiring", "phonetic": "/ˈhaɪərɪŋ/", "pos": "noun", "meaning": "Tuyển dụng", "example": "The company is hiring new employees for its customer service team." },
+                { "word": "Full-time", "phonetic": "/fʊl taɪm/", "pos": "adjective", "meaning": "Toàn thời gian", "example": "She is looking for a full-time job in marketing." },
+                { "word": "Part-time", "phonetic": "/ˈpɑːt taɪm/", "pos": "adjective", "meaning": "Bán thời gian", "example": "He works part-time at a bookstore while studying." },
+                { "word": "Interviewer", "phonetic": "/ˈɪntəvjuːə(r)/", "pos": "noun", "meaning": "Người phỏng vấn", "example": "The interviewer asked me questions about my leadership skills." },
+                { "word": "Job description", "phonetic": "/dʒɒb dɪˈskrɪpʃən/", "pos": "noun", "meaning": "Mô tả công việc", "example": "The job description outlines the duties and responsibilities of the role." }
+            ],
+            "Banking": [
+                { "word": "Account", "phonetic": "/əˈkaʊnt/", "pos": "noun", "meaning": "Tài khoản", "example": "I opened a new bank account last week." },
+                { "word": "Deposit", "phonetic": "/dɪˈpɒzɪt/", "pos": "noun", "meaning": "Khoản tiền gửi", "example": "I made a deposit into my savings account today." },
+                { "word": "Withdraw", "phonetic": "/wɪðˈdrɔː/", "pos": "verb", "meaning": "Rút tiền", "example": "You can withdraw money from your account at any ATM." },
+                { "word": "Loan", "phonetic": "/ləʊn/", "pos": "noun", "meaning": "Khoản vay", "example": "The bank approved my loan application for a new car." },
+                { "word": "Interest", "phonetic": "/ˈɪntrəst/", "pos": "noun", "meaning": "Lãi suất", "example": "The bank offers a high interest rate on savings accounts." },
+                { "word": "Balance", "phonetic": "/ˈbæləns/", "pos": "noun", "meaning": "Số dư", "example": "The balance of my checking account is $500." },
+                { "word": "Transaction", "phonetic": "/trænˈzækʃən/", "pos": "noun", "meaning": "Giao dịch", "example": "I need to check the transaction history for this month." },
+                { "word": "Credit", "phonetic": "/ˈkrɛdɪt/", "pos": "noun", "meaning": "Tín dụng", "example": "He applied for a credit card to buy new electronics." },
+                { "word": "Debit", "phonetic": "/ˈdɛbɪt/", "pos": "noun", "meaning": "Ghi nợ", "example": "The debit card can be used to make purchases directly from your bank account." },
+                { "word": "Bank statement", "phonetic": "/bæŋk ˈsteɪtmənt/", "pos": "noun", "meaning": "Bảng sao kê ngân hàng", "example": "Please send me a bank statement for the past three months." },
+                { "word": "Fee", "phonetic": "/fiː/", "pos": "noun", "meaning": "Phí", "example": "There is a monthly fee for maintaining a bank account." },
+                { "word": "Savings account", "phonetic": "/ˈseɪvɪŋz əˈkaʊnt/", "pos": "noun", "meaning": "Tài khoản tiết kiệm", "example": "I opened a savings account to save money for a vacation." },
+                { "word": "Deposit slip", "phonetic": "/dɪˈpɒzɪt slɪp/", "pos": "noun", "meaning": "Phiếu gửi tiền", "example": "You need to fill out the deposit slip before you deposit money at the bank." },
+                { "word": "Overdraft", "phonetic": "/ˈəʊvədræft/", "pos": "noun", "meaning": "Thấu chi", "example": "The bank charged me an overdraft fee because I spent more than I had in my account." },
+                { "word": "Check", "phonetic": "/tʃɛk/", "pos": "noun", "meaning": "Séc", "example": "I wrote a check to pay for the rent." },
+                { "word": "Exchange rate", "phonetic": "/ɪksˈtʃeɪndʒ reɪt/", "pos": "noun", "meaning": "Tỷ giá hối đoái", "example": "The exchange rate for US dollars to euros is currently 1:0.85." },
+                { "word": "Transaction fee", "phonetic": "/trænˈzækʃən fiː/", "pos": "noun", "meaning": "Phí giao dịch", "example": "There is a small transaction fee for international transfers." },
+                { "word": "Security", "phonetic": "/sɪˈkjʊərɪti/", "pos": "noun", "meaning": "An ninh, bảo mật", "example": "The bank has strict security measures to protect customer data." },
+                { "word": "Mortgage", "phonetic": "/ˈmɔːɡɪdʒ/", "pos": "noun", "meaning": "Vay thế chấp", "example": "She applied for a mortgage to buy a house." }
+            ],
+            "Accounting": [
+                { "word": "Account", "phonetic": "/əˈkaʊnt/", "pos": "noun", "meaning": "Tài khoản", "example": "I opened a new bank account last week." },
+                { "word": "Balance", "phonetic": "/ˈbæləns/", "pos": "noun", "meaning": "Số dư", "example": "The balance in my account is not enough to cover the payment." },
+                { "word": "Invoice", "phonetic": "/ˈɪnvɔɪs/", "pos": "noun", "meaning": "Hóa đơn", "example": "Please send the invoice to the customer today." },
+                { "word": "Expense", "phonetic": "/ɪksˈpɛns/", "pos": "noun", "meaning": "Chi phí", "example": "The company will cover all your business expenses during the trip." },
+                { "word": "Revenue", "phonetic": "/ˈrɛvənuː/", "pos": "noun", "meaning": "Doanh thu", "example": "The company's revenue increased by 20% last quarter." },
+                { "word": "Tax", "phonetic": "/tæks/", "pos": "noun", "meaning": "Thuế", "example": "The company needs to file its taxes by the end of the month." },
+                { "word": "Profit", "phonetic": "/ˈprɒfɪt/", "pos": "noun", "meaning": "Lợi nhuận", "example": "The company made a profit of $5,000 last year." },
+                { "word": "Audit", "phonetic": "/ˈɔːdɪt/", "pos": "noun", "meaning": "Kiểm toán", "example": "The company is undergoing an audit to check its financial records." },
+                { "word": "Budget", "phonetic": "/ˈbʌdʒɪt/", "pos": "noun", "meaning": "Ngân sách", "example": "We need to prepare a budget for next year's project." },
+                { "word": "Report", "phonetic": "/rɪˈpɔːt/", "pos": "noun", "meaning": "Báo cáo", "example": "The finance department will submit a report by the end of the week." },
+                { "word": "Transaction", "phonetic": "/trænˈzækʃən/", "pos": "noun", "meaning": "Giao dịch", "example": "The transaction was successfully completed yesterday." },
+                { "word": "Liability", "phonetic": "/ˌlaɪəˈbɪləti/", "pos": "noun", "meaning": "Nghĩa vụ, khoản nợ", "example": "The company has a liability to pay its creditors by next month." },
+                { "word": "Receipt", "phonetic": "/rɪˈsiːt/", "pos": "noun", "meaning": "Biên lai, hóa đơn nhận", "example": "Keep the receipt as proof of your purchase." },
+                { "word": "Expense report", "phonetic": "/ɪksˈpɛns rɪˈpɔːt/", "pos": "noun", "meaning": "Báo cáo chi phí", "example": "Submit your expense report by Friday for reimbursement." },
+                { "word": "Debt", "phonetic": "/dɛt/", "pos": "noun", "meaning": "Khoản nợ", "example": "The company is working hard to pay off its debts." },
+                { "word": "Ledger", "phonetic": "/ˈlɛdʒə/", "pos": "noun", "meaning": "Sổ cái", "example": "The accountant entered all transactions in the ledger." },
+                { "word": "Statement", "phonetic": "/ˈsteɪtmənt/", "pos": "noun", "meaning": "Bản báo cáo", "example": "The bank statement shows the details of your account activity." },
+                { "word": "Depreciation", "phonetic": "/dɪˌpriːʃɪˈeɪʃən/", "pos": "noun", "meaning": "Khấu hao", "example": "The company calculates depreciation for its assets each year." }
+            ],
+            "Restaurant": [
+                { "word": "Menu", "phonetic": "/ˈmɛnjuː/", "pos": "noun", "meaning": "Thực đơn", "example": "The waiter gave us the menu to look at." },
+                { "word": "Order", "phonetic": "/ˈɔːdə(r)/", "pos": "verb", "meaning": "Gọi món", "example": "I would like to order a pizza, please." },
+                { "word": "Dish", "phonetic": "/dɪʃ/", "pos": "noun", "meaning": "Món ăn", "example": "This dish is very delicious and full of flavor." },
+                { "word": "Waiter/Waitress", "phonetic": "/ˈweɪtə(r)/ /ˈweɪtrəs/", "pos": "noun", "meaning": "Bồi bàn", "example": "The waiter took our order and served us the drinks." },
+                { "word": "Reservation", "phonetic": "/ˌrɛzəˈveɪʃən/", "pos": "noun", "meaning": "Đặt chỗ", "example": "I have a reservation for two at 7:00 PM." },
+                { "word": "Bill", "phonetic": "/bɪl/", "pos": "noun", "meaning": "Hóa đơn", "example": "Can I pay the bill now, please?" },
+                { "word": "Tip", "phonetic": "/tɪp/", "pos": "noun", "meaning": "Tiền boa", "example": "It is customary to leave a tip for good service." },
+                { "word": "Table", "phonetic": "/ˈteɪbəl/", "pos": "noun", "meaning": "Bàn ăn", "example": "We were seated at a table by the window." },
+                { "word": "Service", "phonetic": "/ˈsɜːvɪs/", "pos": "noun", "meaning": "Dịch vụ", "example": "The service at this restaurant is excellent." },
+                { "word": "Appetizer", "phonetic": "/ˈæpɪtaɪzə(r)/", "pos": "noun", "meaning": "Món khai vị", "example": "I’ll start with an appetizer of soup." },
+                { "word": "Main course", "phonetic": "/meɪn kɔːs/", "pos": "noun", "meaning": "Món chính", "example": "For the main course, I’ll have the grilled chicken." },
+                { "word": "Dessert", "phonetic": "/dɪˈzɜːt/", "pos": "noun", "meaning": "Món tráng miệng", "example": "The chocolate cake was a delicious dessert." },
+                { "word": "Drink", "phonetic": "/drɪŋk/", "pos": "noun", "meaning": "Đồ uống", "example": "What drink would you like to order?" },
+                { "word": "Wait", "phonetic": "/weɪt/", "pos": "verb", "meaning": "Chờ đợi", "example": "We had to wait for 15 minutes to get a table." },
+                { "word": "Order in", "phonetic": "/ˈɔːdə(r) ɪn/", "pos": "verb", "meaning": "Đặt đồ ăn mang về", "example": "We decided to order in tonight instead of going out." },
+                { "word": "Takeout", "phonetic": "/ˈteɪkaʊt/", "pos": "noun", "meaning": "Mang đi", "example": "The restaurant offers both dine-in and takeout options." },
+                { "word": "Cook", "phonetic": "/kʊk/", "pos": "noun", "meaning": "Đầu bếp", "example": "The cook prepared a delicious meal for us." },
+                { "word": "Chef", "phonetic": "/ʃɛf/", "pos": "noun", "meaning": "Bếp trưởng", "example": "The chef is known for creating amazing dishes." },
+                { "word": "Portion", "phonetic": "/ˈpɔːʃən/", "pos": "noun", "meaning": "Phần ăn", "example": "The portion size was large, and I couldn’t finish it all." },
+                { "word": "Special", "phonetic": "/ˈspɛʃəl/", "pos": "adjective", "meaning": "Đặc biệt", "example": "Today’s special is grilled salmon with lemon sauce." }
+            ],
+            "Shopping": [
+                { "word": "Shop", "phonetic": "/ʃɒp/", "pos": "noun", "meaning": "Cửa hàng", "example": "I am going to the shop to buy some groceries." },
+                { "word": "Buy", "phonetic": "/baɪ/", "pos": "verb", "meaning": "Mua", "example": "She wants to buy a new phone." },
+                { "word": "Sale", "phonetic": "/seɪl/", "pos": "noun", "meaning": "Khuyến mãi, bán hàng", "example": "The store has a sale on all clothing this week." },
+                { "word": "Discount", "phonetic": "/ˈdɪskaʊnt/", "pos": "noun", "meaning": "Giảm giá", "example": "I got a 20% discount on the shoes." },
+                { "word": "Price", "phonetic": "/praɪs/", "pos": "noun", "meaning": "Giá", "example": "The price of the jacket is too high for me." },
+                { "word": "Purchase", "phonetic": "/ˈpɜːtʃəs/", "pos": "verb", "meaning": "Mua sắm", "example": "I will purchase a new laptop tomorrow." },
+                { "word": "Cart", "phonetic": "/kɑːt/", "pos": "noun", "meaning": "Giỏ hàng", "example": "I added some items to my cart online." },
+                { "word": "Refund", "phonetic": "/ˈriːfʌnd/", "pos": "noun", "meaning": "Hoàn tiền", "example": "If the product is damaged, you can get a refund." },
+                { "word": "Customer", "phonetic": "/ˈkʌstəmər/", "pos": "noun", "meaning": "Khách hàng", "example": "The customer asked for a larger size of the dress." },
+                { "word": "Store", "phonetic": "/stɔːr/", "pos": "noun", "meaning": "Cửa hàng", "example": "She bought a beautiful bag at the store." },
+                { "word": "Payment", "phonetic": "/ˈpeɪmənt/", "pos": "noun", "meaning": "Thanh toán", "example": "The payment for the items can be made by credit card." },
+                { "word": "Receipt", "phonetic": "/rɪˈsiːt/", "pos": "noun", "meaning": "Biên lai", "example": "Please keep the receipt for any returns." },
+                { "word": "Price tag", "phonetic": "/praɪs tæɡ/", "pos": "noun", "meaning": "Mác giá", "example": "The price tag on the shoes says they cost $50." },
+                { "word": "Exchange", "phonetic": "/ɪksˈtʃeɪndʒ/", "pos": "verb", "meaning": "Đổi, trao đổi", "example": "You can exchange the item if it doesn’t fit." },
+                { "word": "Bargain", "phonetic": "/ˈbɑːɡɪn/", "pos": "noun", "meaning": "Món hời, món rẻ", "example": "I found a great bargain on a coat at the mall." },
+                { "word": "Shopping mall", "phonetic": "/ˈʃɒpɪŋ mɔːl/", "pos": "noun", "meaning": "Trung tâm mua sắm", "example": "The shopping mall is very crowded on weekends." },
+                { "word": "Retailer", "phonetic": "/ˈriːteɪlər/", "pos": "noun", "meaning": "Người bán lẻ", "example": "The retailer offers many discounts during the holidays." },
+                { "word": "Vendor", "phonetic": "/ˈvɛndər/", "pos": "noun", "meaning": "Người bán hàng", "example": "The vendor is selling fresh fruits at the market." },
+                { "word": "Stock", "phonetic": "/stɒk/", "pos": "noun", "meaning": "Hàng hóa, kho hàng", "example": "The store has a large stock of books available." },
+                { "word": "Delivery", "phonetic": "/dɪˈlɪvəri/", "pos": "noun", "meaning": "Giao hàng", "example": "The delivery of your order will take 3-5 business days." }
+            ]
+        };
+
+        // State Management
+        let currentTopic = Object.keys(vocabulary)[0];
+        // Tự động bỏ qua hàng tiêu đề khi học
+        let currentWords = vocabulary[currentTopic].filter(w => w.word !== "Từ vựng");
+        let currentIndex = 0;
+        let isFlipped = false;
+
+        const flashcard = document.getElementById('flashcard');
+        const topicSelector = document.getElementById('topicSelector');
+        const wordEl = document.getElementById('word');
+        const posEl = document.getElementById('pos');
+        const phoneticEl = document.getElementById('phonetic');
+        const meaningEl = document.getElementById('meaning');
+        const exampleEl = document.getElementById('example');
+        const topicDisplay = document.getElementById('topicDisplay');
+        const progressText = document.getElementById('progressText');
+        const progressBar = document.getElementById('progressBar');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const shuffleBtn = document.getElementById('shuffleBtn');
+
+        function init() {
+            Object.keys(vocabulary).forEach(topic => {
+                const option = document.createElement('option');
+                option.value = topic;
+                option.textContent = topic;
+                topicSelector.appendChild(option);
+            });
+            updateCard();
+        }
+
+        function updateCard() {
+            const currentWord = currentWords[currentIndex];
+            isFlipped = false;
+            flashcard.classList.remove('is-flipped');
+
+            setTimeout(() => {
+                wordEl.textContent = currentWord.word;
+                posEl.textContent = currentWord.pos || '---';
+                posEl.style.display = currentWord.pos ? 'inline-block' : 'none';
+                phoneticEl.textContent = currentWord.phonetic;
+                meaningEl.textContent = currentWord.meaning;
+                exampleEl.textContent = `"${currentWord.example}"`;
+                topicDisplay.textContent = currentTopic;
+
+                const total = currentWords.length;
+                progressText.textContent = `${currentIndex + 1}/${total}`;
+                progressBar.style.width = `${((currentIndex + 1) / total) * 100}%`;
+            }, 100);
+        }
+
+        function nextCard() { currentIndex = (currentIndex + 1) % currentWords.length; updateCard(); }
+        function prevCard() { currentIndex = (currentIndex - 1 + currentWords.length) % currentWords.length; updateCard(); }
+        function flipCard() { isFlipped = !isFlipped; flashcard.classList.toggle('is-flipped'); }
+        function toggleScraperInfo() {
+            const info = document.getElementById('scraperInfo');
+            const overlay = document.getElementById('scraperOverlay');
+            const isHidden = info.style.display === 'none' || info.style.display === '';
+            info.style.display = isHidden ? 'block' : 'none';
+            overlay.classList.toggle('hidden');
+        }
+
+        flashcard.addEventListener('click', flipCard);
+        nextBtn.addEventListener('click', nextCard);
+        prevBtn.addEventListener('click', prevCard);
+        shuffleBtn.addEventListener('click', () => {
+            currentWords = [...currentWords].sort(() => Math.random() - 0.5);
+            currentIndex = 0;
+            updateCard();
+        });
+        topicSelector.addEventListener('change', (e) => {
+            currentTopic = e.target.value;
+            currentWords = vocabulary[currentTopic].filter(w => w.word !== "Từ vựng");
+            currentIndex = 0;
+            updateCard();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') { e.preventDefault(); flipCard(); }
+            else if (e.code === 'ArrowRight') nextCard();
+            else if (e.code === 'ArrowLeft') prevCard();
+        });
+        init();
+    </script>
+</body>
+
+</html>
